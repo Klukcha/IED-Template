@@ -18,15 +18,40 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 include(third_party/CMakeLists.txt)
 
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    # При CROSS_COMPILE=ON toolchain.cmake настроит pkg-config на sysroot SDK.
+    pkg_check_modules(LIBGPIOD QUIET libgpiod)
+endif()
+
+if(NOT LIBGPIOD_FOUND)
+    # Запасной путь: найти заголовок и библиотеку напрямую (в sysroot при кросс-сборке).
+    find_path(LIBGPIOD_INCLUDE_DIR gpiod.h)
+    find_library(LIBGPIOD_LIBRARY gpiod)
+    if(LIBGPIOD_INCLUDE_DIR AND LIBGPIOD_LIBRARY)
+        set(LIBGPIOD_FOUND TRUE)
+    endif()
+endif()
+
+if(NOT LIBGPIOD_FOUND)
+    message(WARNING
+        "libgpiod не найдена — пример blink_led не будет собран.\n"
+        "Для кросс-сборки укажите SDK: export IEDOS_SDK=<..._sdk-buildroot>.\n"
+        "Для сборки на хосте установите libgpiod-dev или собирайте с CROSS_COMPILE=ON.")
+    return()
+endif()
+
+
+
 # Add executable
-add_executable(ied_exe src/main.c src/goose.c)
+add_executable(ied_exe src/main.c src/goose.c src/gpio.c)
 
 # Add include directories
-target_include_directories(ied_exe PRIVATE include ${LIBIEC_INCLUDES})
+target_include_directories(ied_exe PRIVATE include ${LIBIEC_INCLUDES} ${LIBGPIOD_INCLUDE_DIRS})
 
 # Set compiler options
 target_compile_options(ied_exe PRIVATE -Wall -Wextra -pedantic)
-target_link_libraries(ied_exe PRIVATE iec61850)
+target_link_libraries(ied_exe PRIVATE iec61850 ${LIBGPIOD_LIBRARIES})
 
 # Examples (GPIO и т.п.), только пакеты из SDK; BUILD_EXAMPLES=OFF их отключает.
 option(BUILD_EXAMPLES "Build examples/ (requires libgpiod from the SDK sysroot)" ON)
